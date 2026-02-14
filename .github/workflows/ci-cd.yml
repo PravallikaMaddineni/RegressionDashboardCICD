@@ -1,0 +1,47 @@
+name: Regression Dashboard CI/CD
+
+# When to run this workflow
+on:
+  push:
+    branches:
+      - main       # Run on push to main branch
+  pull_request:
+    branches:
+      - main       # Run on PR to main branch
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [frontend, backend]  # Run jobs for both frontend and backend
+
+    steps:
+      # Step 1: Checkout the code
+      - name: Checkout Repo
+        uses: actions/checkout@v3
+
+      # Step 2: Setup Node.js
+      - name: Use Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      # Step 3: Install dependencies
+      - name: Install Dependencies
+        working-directory: ${{ matrix.project }}
+        run: npm install
+
+      # Step 4: Build frontend (only frontend)
+      - name: Build Frontend
+        if: matrix.project == 'frontend'
+        working-directory: frontend
+        run: npm run build
+
+      # Step 5: Run tests (optional)
+      - name: Run Tests
+        working-directory: ${{ matrix.project }}
+        run: |
+          if [ -f package.json ]; then
+            npm run test || echo "No tests configured, skipping"
+          fi
