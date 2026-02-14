@@ -1,104 +1,83 @@
 import React, { useState } from "react";
-import Papa from "papaparse";
 import "./App.css";
-import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
+import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { jsPDF } from "jspdf";
 
 function App() {
-  const [build1, setBuild1] = useState([]);
-  const [build2, setBuild2] = useState([]);
+  const [build1, setBuild1] = useState(null);
+  const [build2, setBuild2] = useState(null);
   const [report, setReport] = useState(null);
 
   const COLORS = ["#22c55e", "#ef4444", "#3b82f6", "#f59e0b"];
 
-  const parseCSV = (file, setter) => {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (result) => setter(result.data),
-    });
-  };
-
-  const compareBuilds = () => {
-    const map1 = {};
-    build1.forEach((t) => {
-      map1[`${t.Feature}-${t.Scenario}`] = t.Status;
-    });
-
-    const newlyFailed = [];
-    const fixed = [];
-    const stable = [];
-    const stillFailing = [];
-
-    let pass = 0;
-    let fail = 0;
-
-    build2.forEach((t) => {
-      const key = `${t.Feature}-${t.Scenario}`;
-      const prev = map1[key];
-      const curr = t.Status;
-
-      if (curr === "PASS") pass++;
-      if (curr === "FAIL") fail++;
-
-      if (prev === "PASS" && curr === "FAIL") newlyFailed.push(t);
-      else if (prev === "FAIL" && curr === "PASS") fixed.push(t);
-      else if (prev === "FAIL" && curr === "FAIL") stillFailing.push(t);
-      else if (prev === "PASS" && curr === "PASS") stable.push(t);
-    });
-
-    setReport({
-      pass,
-      fail,
-      newlyFailed,
-      fixed,
-      stillFailing,
-      stable,
-    });
-  };
-
-  // ---------------- PDF Download ----------------
-  const downloadPDFReport = () => {
-    if (!report) {
-      alert("Compare builds first 😄");
+  const compareBuilds = async () => {
+    if (!build1 || !build2) {
+      alert("Upload both build files 😄");
       return;
     }
 
-    const doc = new jsPDF();
+    const formData = new FormData();
+    formData.append("files", build1);
+    formData.append("files", build2);
 
+    try {
+      const res = await fetch("http://localhost:5000/compare", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Server Error");
+      const data = await res.json();
+
+      // Transform backend response to match frontend structure
+      const stable = data.stable.map((t) => {
+        const [Feature, Scenario] = t.split("-");
+        return { Feature, Scenario, Status: "PASS" };
+      });
+      const newlyFailed = data.newlyFailed.map((t) => {
+        const [Feature, Scenario] = t.split("-");
+        return { Feature, Scenario, Status: "FAIL" };
+      });
+      const fixed = data.fixed.map((t) => {
+        const [Feature, Scenario] = t.split("-");
+        return { Feature, Scenario, Status: "PASS" };
+      });
+      const stillFailing = data.existingIssues.map((t) => {
+        const [Feature, Scenario] = t.split("-");
+        return { Feature, Scenario, Status: "FAIL" };
+      });
+
+      setReport({
+        pass: data.summary.pass,
+        fail: data.summary.fail,
+        stable,
+        newlyFailed,
+        fixed,
+        stillFailing,
+      });
+    } catch (err) {
+      console.error(err);
+      alert("Error comparing builds 😢");
+    }
+  };
+
+  const downloadPDFReport = () => {
+    if (!report) return alert("Compare builds first 😄");
+
+    const doc = new jsPDF();
     doc.setFontSize(18);
-    doc.setTextColor(33, 37, 41);
     doc.text("Regression Testing Report", 14, 20);
 
     const headers = ["Feature", "Scenario", "Status", "Result"];
     doc.setFontSize(12);
-    doc.setTextColor(255, 255, 255);
 
     let y = 30;
     doc.setFillColor(63, 81, 181);
+    doc.setTextColor(255, 255, 255);
     doc.rect(14, y - 8, 180, 10, "F");
-    headers.forEach((h, i) => {
-      doc.text(h, 18 + i * 45, y);
-    });
+    headers.forEach((h, i) => doc.text(h, 18 + i * 45, y));
     y += 10;
 
-    const allTests = [
-      ...report.stable,
-      ...report.newlyFailed,
-      ...report.fixed,
-      ...report.stillFailing,
-    ];
+    const allTests = [...report.stable, ...report.newlyFailed, ...report.fixed, ...report.stillFailing];
 
     allTests.forEach((t) => {
       const type = report.stable.includes(t)
@@ -109,6 +88,7 @@ function App() {
         ? "Fixed"
         : "Still Failing";
 
+      // Color coding
       if (type === "Stable") doc.setTextColor(34, 197, 94);
       else if (type === "Newly Failed") doc.setTextColor(239, 68, 68);
       else if (type === "Fixed") doc.setTextColor(250, 204, 21);
@@ -134,24 +114,15 @@ function App() {
     return (
       <div className="app">
         <h1>Regression Testing Dashboard</h1>
-
         <div className="upload-card">
           <div>
             <label>Build-1 CSV</label>
-            <input
-              type="file"
-              accept=".csv"
-              onChange={(e) => parseCSV(e.target.files[0], setBuild1)}
-            />
+            <input type="file" accept=".csv" onChange={(e) => setBuild1(e.target.files[0])} />
           </div>
 
           <div>
             <label>Build-2 CSV</label>
-            <input
-              type="file"
-              accept=".csv"
-              onChange={(e) => parseCSV(e.target.files[0], setBuild2)}
-            />
+            <input type="file" accept=".csv" onChange={(e) => setBuild2(e.target.files[0])} />
           </div>
 
           <button onClick={compareBuilds}>🔍 Compare Builds</button>
@@ -174,7 +145,7 @@ function App() {
 
   return (
     <div className="app">
-      <h1> Regression Testing Dashboard</h1>
+      <h1>Regression Testing Dashboard</h1>
 
       <div className="grid">
         <div className="card">
@@ -190,7 +161,7 @@ function App() {
         </div>
 
         <div className="card">
-          <h2> Stability Distribution</h2>
+          <h2>🍩 Stability Distribution</h2>
           <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie data={pieData} dataKey="value" outerRadius={90} label>
@@ -206,7 +177,6 @@ function App() {
 
       <div className="card full">
         <h3>📌 Regression Summary (Build-2)</h3>
-
         <div className="summary-grid">
           <div className="summary-box fail">
             <h4>❌ Newly Failed</h4>

@@ -1,3 +1,6 @@
+// =======================
+// server.js
+// =======================
 const express = require("express");
 const multer = require("multer");
 const csv = require("csv-parser");
@@ -29,7 +32,9 @@ function readCSV(filePath) {
     fs.createReadStream(filePath)
       .pipe(csv())
       .on("data", (row) => {
-        results[row.TestCaseID] = row.Status;
+        // Use Feature + Scenario as unique key
+        const key = `${row.Feature}-${row.Scenario}`;
+        results[key] = row.Status;
       })
       .on("end", () => resolve(results))
       .on("error", (err) => reject(err));
@@ -43,7 +48,7 @@ app.post("/compare", upload.array("files", 2), async (req, res) => {
   try {
     if (!req.files || req.files.length !== 2) {
       return res.status(400).json({
-        error: "Please upload exactly 2 CSV files"
+        error: "Please upload exactly 2 CSV files",
       });
     }
 
@@ -61,14 +66,14 @@ app.post("/compare", upload.array("files", 2), async (req, res) => {
     let pass = 0;
     let fail = 0;
 
-    for (let tc in build1) {
-      const status1 = build1[tc];
-      const status2 = build2[tc];
+    for (let key in build1) {
+      const status1 = build1[key];
+      const status2 = build2[key];
 
-      if (status1 === "PASS" && status2 === "FAIL") newlyFailed.push(tc);
-      else if (status1 === "FAIL" && status2 === "PASS") fixed.push(tc);
-      else if (status1 === "PASS" && status2 === "PASS") stable.push(tc);
-      else if (status1 === "FAIL" && status2 === "FAIL") existingIssues.push(tc);
+      if (status1 === "PASS" && status2 === "FAIL") newlyFailed.push(key);
+      else if (status1 === "FAIL" && status2 === "PASS") fixed.push(key);
+      else if (status1 === "PASS" && status2 === "PASS") stable.push(key);
+      else if (status1 === "FAIL" && status2 === "FAIL") existingIssues.push(key);
 
       if (status2 === "PASS") pass++;
       if (status2 === "FAIL") fail++;
@@ -84,18 +89,17 @@ app.post("/compare", upload.array("files", 2), async (req, res) => {
         pass,
         fail,
         passPercentage: ((pass / (pass + fail)) * 100).toFixed(2),
-        failPercentage: ((fail / (pass + fail)) * 100).toFixed(2)
+        failPercentage: ((fail / (pass + fail)) * 100).toFixed(2),
       },
       newlyFailed,
       fixed,
       stable,
-      existingIssues
+      existingIssues,
     });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({
-      error: "Error processing test result files"
+      error: "Error processing test result files",
     });
   }
 });
