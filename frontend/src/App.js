@@ -12,7 +12,7 @@ function App() {
 
   const compareBuilds = async () => {
     if (!build1 || !build2) {
-      alert("Upload both build files 😄");
+      alert("Upload both build files ");
       return;
     }
 
@@ -56,12 +56,12 @@ function App() {
       });
     } catch (err) {
       console.error(err);
-      alert("Error comparing builds 😢");
+      alert("Error comparing builds ");
     }
   };
 
   const downloadPDFReport = () => {
-    if (!report) return alert("Compare builds first 😄");
+    if (!report) return alert("Compare builds first ");
 
     const doc = new jsPDF();
     doc.setFontSize(18);
@@ -161,7 +161,7 @@ function App() {
         </div>
 
         <div className="card">
-          <h2>🍩 Stability Distribution</h2>
+          <h2> Stability Distribution</h2>
           <ResponsiveContainer width="100%" height={250}>
             <PieChart>
               <Pie data={pieData} dataKey="value" outerRadius={90} label>
